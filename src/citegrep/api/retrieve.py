@@ -18,6 +18,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from qdrant_client import QdrantClient, models
 
+from citegrep.config import SettingsDep
 from citegrep.embeddings import BGEM3Dense, BM25Sparse
 from citegrep.index import DENSE_NAME, SPARSE_NAME
 from citegrep.retrieval import BGEReranker, RetrievedChunk, hybrid_search, retrieve
@@ -76,14 +77,14 @@ def _single_arm(client: QdrantClient, collection: str, query_vec, using: str, li
 
 @router.get("/debug/retrieve", response_model=DebugRetrieveOut)
 def debug_retrieve(
+    settings: SettingsDep,
     q: Annotated[str, Query(description="search query")],
     collection: str = "chunks",
-    candidates: int = 20,
-    top_k: int = 5,
-    qdrant_url: str = "http://localhost:6333",
+    candidates: Annotated[int, Query(ge=1, le=100)] = 20,
+    top_k: Annotated[int, Query(ge=1, le=100)] = 5,
 ) -> DebugRetrieveOut:
     _Models.load()
-    client = QdrantClient(url=qdrant_url)
+    client = QdrantClient(url=settings.qdrant_url)  # never from the request: SSRF
 
     dvec = _Models.dense.embed([q])[0]
     svec = _Models.sparse.embed_query(q)
