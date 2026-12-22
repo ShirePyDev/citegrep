@@ -32,3 +32,9 @@ repos:
         language: script
         files: ^uv\.lock$
         pass_filenames: false
+      - id: no-conflict-markers
+        name: no merge-conflict markers
+        entry: scripts/check_conflict_markers.sh
+        language: script
+        pass_filenames: false
+        always_run: true

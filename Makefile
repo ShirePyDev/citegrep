@@ -31,6 +31,7 @@ logs: ## Tail Qdrant logs
 	$(RUNTIME) logs -f qdrant
 
 lint: ## Static checks, no file changes
+	./scripts/check_conflict_markers.sh
 	uv run ruff check .
 	uv run ruff format --check .
 
