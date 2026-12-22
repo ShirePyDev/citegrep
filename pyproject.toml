@@ -1,7 +1,7 @@
 [project]
 name = "citegrep"
 version = "0.1.0"
-description = "RAG over PDFs with verifiable citations: hybrid retrieval (dense + BM25, RRF fusion) and cross-encoder reranking."
+description = "PDF retrieval with page-level provenance: hybrid search (dense + BM25, RRF fusion) and cross-encoder reranking."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -21,6 +21,7 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.8",
     "pre-commit>=4.0",
+    "matplotlib>=3.10",
 ]
 
 [build-system]
