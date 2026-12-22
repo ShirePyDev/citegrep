@@ -5,7 +5,8 @@ a payload carrying everything retrieval needs to answer and cite: the text, the
 document id, the page numbers, and the bounding-box spans for highlighting.
 
 Idempotency: a point's id is a deterministic hash of (doc_id, chunk_id, text).
-Re-ingesting the same corpus overwrites the same ids instead of duplicating, so
+Re-ingesting the same corpus overwrites the same ids instead of duplicating, and
+replace_document removes chunks left by a run with other chunk settings, so
 ingestion can be re-run freely during development. This schema and flow were
 validated against Qdrant 1.19.0.
 """
@@ -82,3 +83,23 @@ def upsert_points(client: QdrantClient, name: str, points: list[IndexPoint]) -> 
         return 0
     client.upsert(collection_name=name, points=[to_qdrant_point(p) for p in points])
     return len(points)
+
+
+def replace_document(client: QdrantClient, name: str, doc_id: str, points: list[IndexPoint]) -> int:
+    """Upsert a document's points, then delete its points from earlier runs.
+
+    A new chunk size gives new texts and so new ids. Without the delete, the
+    old chunks would stay in the collection next to the new ones.
+    """
+    n = upsert_points(client, name, points)
+    current = [point_id(p.doc_id, p.chunk.id, p.chunk.text) for p in points]
+    client.delete(
+        collection_name=name,
+        points_selector=models.FilterSelector(
+            filter=models.Filter(
+                must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))],
+                must_not=[models.HasIdCondition(has_id=current)],
+            )
+        ),
+    )
+    return n
