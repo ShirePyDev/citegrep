@@ -20,6 +20,7 @@ from pathlib import Path
 
 from qdrant_client import QdrantClient, models
 
+from citegrep.config import get_settings
 from citegrep.embeddings import BGEM3Dense, BM25Sparse
 from citegrep.index import DENSE_NAME, SPARSE_NAME
 from citegrep.retrieval import BGEReranker, hybrid_search, retrieve
@@ -119,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("gold", type=Path)
     ap.add_argument("--split", default=None, help="dev | test | (all if omitted)")
     ap.add_argument("--collection", default="chunks")
-    ap.add_argument("--qdrant-url", default="http://localhost:6333")
+    ap.add_argument("--qdrant-url", default=get_settings().qdrant_url, help="default: QDRANT_URL")
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--candidates", type=int, default=20)
     args = ap.parse_args(argv)

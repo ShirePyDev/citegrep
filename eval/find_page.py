@@ -17,13 +17,15 @@ import argparse
 
 from qdrant_client import QdrantClient, models
 
+from citegrep.config import get_settings
+
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("phrase", help="text to search for (substring match)")
     ap.add_argument("--doc", default=None, help="restrict to one doc_id")
     ap.add_argument("--collection", default="chunks")
-    ap.add_argument("--qdrant-url", default="http://localhost:6333")
+    ap.add_argument("--qdrant-url", default=get_settings().qdrant_url, help="default: QDRANT_URL")
     ap.add_argument("--limit", type=int, default=10)
     args = ap.parse_args(argv)
 

@@ -22,6 +22,7 @@ from pathlib import Path
 from qdrant_client import QdrantClient
 
 from citegrep.chunking import chunk_document
+from citegrep.config import get_settings
 from citegrep.embeddings import BGEM3Dense, BM25Sparse
 from citegrep.index import IndexPoint, ensure_collection, upsert_points
 from citegrep.parsing import NoTextLayerError, parse_pdf
@@ -31,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="citegrep-ingest", description=__doc__)
     ap.add_argument("pdfs", type=Path, nargs="+", help="PDF paths (globs expand in the shell)")
     ap.add_argument("--collection", default="chunks", help="Qdrant collection name")
-    ap.add_argument("--qdrant-url", default="http://localhost:6333")
+    ap.add_argument("--qdrant-url", default=get_settings().qdrant_url, help="default: QDRANT_URL")
     ap.add_argument("--device", default=None, help="cuda | cpu | None (auto)")
     ap.add_argument("--tokens", type=int, default=512)
     ap.add_argument("--overlap", type=float, default=0.15)
