@@ -65,11 +65,14 @@ class ParsedDocument:
 def parse_pdf(path: str | Path) -> ParsedDocument:
     """Extract every page's words with bounding boxes.
 
-    Raises NoTextLayerError if the whole document has no text layer.
+    Raises FileNotFoundError if there is no such file, and NoTextLayerError
+    if the whole document has no text layer.
     A document with *some* empty pages (figures) is fine — those pages
     simply contribute no words.
     """
     path = Path(path)
+    if not path.is_file():  # pymupdf raises its own class, not the built-in one
+        raise FileNotFoundError(path)
     doc = pymupdf.open(path)
     pages: list[Page] = []
     for i, page in enumerate(doc):
