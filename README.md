@@ -1,75 +1,99 @@
 # citegrep
 
-PDF retrieval with page-level provenance: extracted chunks retain their source pages and word bounding boxes.
+Search a collection of PDFs and get back passages with their source: the paper, the page numbers, and the position of every word on the page.
 
-Retrieval combines dense embeddings and BM25 with reciprocal rank fusion (RRF), then reranks candidates with a cross-encoder.
+citegrep combines two kinds of search, by meaning (BGE-M3 embeddings) and by exact words (BM25). It merges the two rankings and re-orders the best candidates with a cross-encoder. Each stage can be inspected and scored separately.
 
-**Implemented scope: Phases 0–3; Phase 4 evaluation tooling is in place, but results have not been published.** The repository contains the parsing, indexing, and retrieval pipeline, plus a 92-question labeled set (64 dev / 28 test). No retrieval-metrics table is included because a reproducible run against the indexed evaluation corpus has not been recorded. The PDF corpus and an indexed Qdrant collection are not included, so the scores cannot be reproduced from this checkout alone.
+It does retrieval only. It does not generate answers, and it has no user interface.
 
-### Phase status
-
-- **Phase 0 — scaffold:** FastAPI app, health probes, project tooling, and CI.
-- **Phase 1 — PDF parsing and chunking:** extract text with word bounding boxes; split it into chunks; inspect results with the parse CLI.
-- **Phase 2 — embeddings and indexing:** BGE-M3 dense and BM25 sparse embeddings, Qdrant collection/upsert logic, and an ingest CLI.
-- **Phase 3 — retrieval:** dense and BM25 search fused with RRF, cross-encoder reranking, and a `/debug/retrieve` endpoint exposing the retrieval arms.
-- **Phase 4 — evaluation in progress:** the evaluator computes Recall@k, MRR, and nDCG for four retrieval arms; page-level gold labels and a dev/test split are checked in. The repository does not include retrieval results.
-
-The current API provides `/healthz`, `/readyz`, and `/debug/retrieve`. The retrieval endpoint returns ranked chunk snippets and page numbers; it is not an answer-generation endpoint, and this repository does not include a UI that highlights citations in a PDF. The stored bounding boxes provide provenance data for such a feature, but do not themselves render citations.
-
-The evaluation harness and labels are checked in, but the CI workflow runs lint and unit tests—not the corpus retrieval evaluation. Run the evaluation separately against a Qdrant collection containing the indexed evaluation corpus. A retrieved chunk counts as relevant when it comes from the gold paper (`doc_id`) and lies on one of its `answer_pages`. Three points matter when reading the scores:
-
-- Labels are pages, not passages. Any chunk on a gold page counts, so the scores slightly overstate quality.
-- Recall@k is a hit rate: 1 if at least one relevant chunk is in the top k.
-- The questions cover 7 papers. The PDF file names must match the `doc_id` values in `eval/gold.jsonl`; the evaluator stops with an error if a paper is not indexed.
-
-```bash
-uv run python eval/run.py eval/gold.jsonl --split dev
-uv run python eval/run.py eval/gold.jsonl --split test
+```mermaid
+flowchart LR
+    PDF --> P[Words and boxes<br/>PyMuPDF]
+    P --> C[Chunks with pages<br/>and boxes]
+    C --> Q[(Qdrant)]
+    Q --> D[Dense search<br/>BGE-M3]
+    Q --> B[BM25 search]
+    D --> F[Rank fusion<br/>RRF]
+    B --> F
+    F --> R[Cross-encoder<br/>reranking]
+    R --> O[Passages with<br/>paper and pages]
 ```
 
-Use the dev split for tuning and reserve the test split for final reporting.
+## Results
 
-## Stack
+**Not run yet.** The evaluator and a labelled question set are in the repository, but no scores have been recorded with the current version. The results table and figures will be added here from a recorded run. [docs/EVALUATION.md](docs/EVALUATION.md) has the method and the commands.
 
-Python 3.12 · FastAPI · Qdrant · BGE-M3 · BM25 · uv · Docker or Podman
+The question set has 92 questions on 7 papers about AI agent safety and security. Each question is labelled with the pages that answer it. 64 questions are for tuning (dev) and 28 for the final scores (test).
 
 ## Quickstart
 
+You need [uv](https://docs.astral.sh/uv/) and either Docker or Podman. uv installs Python 3.12 if it is missing.
+
 ```bash
-make install   # create venv, install pinned dependencies
-make up        # start Qdrant in Docker or Podman
-make dev       # run the API on :8000
+make install   # create the environment from the lockfile
+make up        # start Qdrant
 ```
 
-From another terminal, parse a PDF and ingest it into Qdrant:
+Index some PDFs. The first run downloads BGE-M3, about 2 GB.
 
 ```bash
-uv run python -m citegrep.cli.parse path/to/paper.pdf
-uv run python -m citegrep.cli.ingest path/to/paper.pdf
+uv run python -m citegrep.cli.ingest path/to/*.pdf
 ```
 
-First use may download and cache the BGE-M3 and BM25 models during ingestion; the cross-encoder reranker is loaded when `/debug/retrieve` is called. The repository does not include a PDF corpus. Ingestion stores chunk text, vectors, and source metadata in Qdrant, not the original PDF files. The file name without `.pdf` is the paper's id: ingesting a file with the same name replaces that paper's chunks.
-
-The API and the commands connect to `QDRANT_URL`, `http://localhost:6333` by default. Set it in the environment or in a `.env` file (see `.env.example`).
-
-Check the health probes and inspect retrieval results:
+Start the API, then search from another terminal. The first search downloads the reranker.
 
 ```bash
-curl http://localhost:8000/healthz
-curl http://localhost:8000/readyz
+make dev
+```
+
+```bash
 curl "http://localhost:8000/debug/retrieve?q=your%20question"
 ```
+
+The response lists the top passages of each stage side by side: `dense_only`, `bm25_only`, `fused_rrf` and `reranked`.
+
+To see how a PDF is split, without Qdrant or any model:
+
+```bash
+uv run python -m citegrep.cli.parse path/to/paper.pdf --out chunks.jsonl
+```
+
+### Good to know
+
+- **Paper id.** The file name without `.pdf` identifies a paper. Ingesting a file with the same name replaces that paper's chunks.
+- **Qdrant address.** The API and the commands use `QDRANT_URL`, `http://localhost:6333` by default. Set it in the environment or in `.env` (see `.env.example`).
+- **Health.** `/healthz` says that the process is alive. `/readyz` says that it can reach Qdrant.
+
+## Limits
+
+- PDFs need a text layer. Scanned files are rejected; there is no OCR.
+- Text that a reader cannot see, such as white or invisible text, is extracted and indexed like any other text. Do not treat a returned passage as proof that a reader can see it on the page.
+- The word boxes are stored in Qdrant, but the API does not return them yet and nothing draws them on the page.
+- Words split by a hyphen at a line end are not joined.
+- The API has no authentication. Do not expose it to a network you do not trust.
+
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| `src/citegrep/` | Parsing, chunking, embeddings, index, retrieval, API and commands |
+| `eval/` | Question set, evaluator, report script |
+| `tests/` | Tests with fake models and an in-process Qdrant; no downloads needed |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | How retrieval is scored, and how to repeat it |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Why the design is the way it is |
+| [FAILURES.md](FAILURES.md) | Mistakes made on the way, and their causes |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
 
 ## Development
 
 ```bash
-make check     # lint + tests, exactly what CI runs
-make format    # auto-fix style
+make check     # lint and tests, the same command CI runs
+make format    # fix style
 make help      # list all targets
 ```
 
-Design decisions are logged in [docs/DECISIONS.md](docs/DECISIONS.md). Mistakes worth remembering go in [FAILURES.md](FAILURES.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+CI does not run the retrieval evaluation, because it needs the PDFs and the models.
 
 ## License
 
-This project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE).

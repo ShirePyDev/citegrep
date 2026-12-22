@@ -64,7 +64,7 @@ The endpoint returns dense-only, BM25-only, fused-RRF, and reranked lists side b
 
 ## 016 — Relevance is paper and page; nDCG uses the collection (2026-12)
 
-The first evaluator compared page numbers only, so page 4 of any paper matched a gold page 4. Relevance now needs the same `doc_id` too. nDCG took its ideal ranking from the retrieved chunks, which hid misses; it now counts the relevant chunks in the collection. No scores had been recorded with the old version. Cost: one count query per question, and every gold paper must be indexed.
+The first evaluator compared page numbers only, so page 4 of any paper matched a gold page 4. Relevance now needs the same `doc_id` too. nDCG took its ideal ranking from the retrieved chunks, which hid misses; it now counts the relevant chunks in the collection. No scores from the old version are in the repository. Cost: one count query per question, and every gold paper must be indexed.
 
 ## 017 — The Qdrant address comes from settings only (2026-12)
 
@@ -73,3 +73,7 @@ The first evaluator compared page numbers only, so page 4 of any paper matched a
 ## 018 — Re-ingesting a paper replaces its chunks (2026-12)
 
 Extends 012. Content-hash ids make a repeated run safe only while the chunk settings stay the same. After the upsert, points of the same `doc_id` that the run did not write are deleted. Upsert first, so a failure leaves extra chunks and not missing ones. Cost: the file stem is the identity of a paper, so two PDFs with one name in a single run are refused.
+
+## 019 — Save rankings, compute scores later; call the hit rate Hit@k (2026-12)
+
+The evaluator stores one relevance flag per rank and question, and the report computes the scores. A new cutoff, interval or figure then needs no second run of the models. Each file records the commit, the PDF checksums and the model revisions. "Recall@k" (015) is renamed Hit@k, because it is 1 as soon as one relevant chunk is found, not the share of relevant chunks found. Cost: matplotlib is a development dependency.
