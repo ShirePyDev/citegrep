@@ -23,9 +23,20 @@ def test_mrr_rank_position() -> None:
 
 
 def test_ndcg_rewards_higher_rank() -> None:
-    high = ndcg_at_k([[4], [1], [2]], {4}, 3)
-    low = ndcg_at_k([[1], [2], [4]], {4}, 3)
-    assert high > low  # same hit, but ranked higher scores better
+    high = ndcg_at_k([[4], [1], [2]], {4}, 3, n_relevant=1)
+    low = ndcg_at_k([[1], [2], [4]], {4}, 3, n_relevant=1)
+    assert high == 1.0
+    assert low == 0.5  # 1/log2(4) over an ideal of 1
+
+
+def test_ndcg_penalises_relevant_chunks_that_were_not_retrieved() -> None:
+    # One hit at rank 1, but the collection holds three relevant chunks.
+    # DCG = 1; ideal DCG = 1 + 1/log2(3) + 1/log2(4) = 2.1309
+    assert round(ndcg_at_k([[4], [1], [2]], {4, 5, 6}, 3, n_relevant=3), 4) == 0.4693
+
+
+def test_ndcg_ideal_is_capped_at_k() -> None:
+    assert ndcg_at_k([[4], [4]], {4}, 2, n_relevant=10) == 1.0
 
 
 def test_multipage_gold() -> None:

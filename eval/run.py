@@ -35,13 +35,46 @@ def load_gold(path: Path, split: str | None) -> list[dict]:
     return rows
 
 
-def _pages_lists(chunks) -> list[list[int]]:
-    return [c.pages for c in chunks]
+def count_relevant(gold: list[dict], client: QdrantClient, collection: str) -> list[int]:
+    """For each question, how many indexed chunks lie on a gold page of its document.
 
-
-def evaluate(gold: list[dict], client, collection, dense, sparse, reranker, k=5, candidates=20):
-    arms = {"dense_only": [], "bm25_only": [], "rrf": [], "rrf_rerank": []}
+    nDCG needs this for the ideal ranking. A count of zero means the paper is
+    not indexed or its doc_id differs from the PDF file name. That would score
+    as a retrieval miss, so it is an error instead.
+    """
+    counts = []
     for row in gold:
+        on_gold_page = models.Filter(
+            must=[
+                models.FieldCondition(key="doc_id", match=models.MatchValue(value=row["doc_id"])),
+                models.FieldCondition(key="pages", match=models.MatchAny(any=row["answer_pages"])),
+            ]
+        )
+        counts.append(client.count(collection, count_filter=on_gold_page, exact=True).count)
+    missing = [f"{r['id']} ({r['doc_id']})" for r, n in zip(gold, counts, strict=True) if n == 0]
+    if missing:
+        raise ValueError(f"no indexed chunk on the gold pages of: {', '.join(missing)}")
+    return counts
+
+
+def _pages_in_doc(pairs: list[tuple[str, list[int]]], doc_id: str) -> list[list[int]]:
+    """Page lists in rank order; a chunk of another document gets no pages, so it never hits."""
+    return [pages if d == doc_id else [] for d, pages in pairs]
+
+
+def evaluate(
+    gold: list[dict],
+    n_relevant: list[int],
+    client,
+    collection,
+    dense,
+    sparse,
+    reranker,
+    k=5,
+    candidates=20,
+):
+    arms = {"dense_only": [], "bm25_only": [], "rrf": [], "rrf_rerank": []}
+    for row, n_rel in zip(gold, n_relevant, strict=True):
         q = row["question"]
         gold_pages = set(row["answer_pages"])
 
@@ -64,17 +97,18 @@ def evaluate(gold: list[dict], client, collection, dense, sparse, reranker, k=5,
             client, collection, q, dense, sparse, reranker, candidates=candidates, top_k=k
         )
 
-        for name, chunks in [
-            ("dense_only", [(p.payload.get("pages", [])) for p in d]),
-            ("bm25_only", [(p.payload.get("pages", [])) for p in b]),
-            ("rrf", _pages_lists(fused[:k])),
-            ("rrf_rerank", _pages_lists(reranked)),
+        for name, pairs in [
+            ("dense_only", [(p.payload["doc_id"], p.payload["pages"]) for p in d]),
+            ("bm25_only", [(p.payload["doc_id"], p.payload["pages"]) for p in b]),
+            ("rrf", [(c.doc_id, c.pages) for c in fused[:k]]),
+            ("rrf_rerank", [(c.doc_id, c.pages) for c in reranked]),
         ]:
+            chunks = _pages_in_doc(pairs, row["doc_id"])
             arms[name].append(
                 {
                     "recall": recall_at_k(chunks, gold_pages, k),
                     "mrr": reciprocal_rank(chunks, gold_pages),
-                    "ndcg": ndcg_at_k(chunks, gold_pages, k),
+                    "ndcg": ndcg_at_k(chunks, gold_pages, k, n_rel),
                 }
             )
     return arms
@@ -99,10 +133,24 @@ def main(argv: list[str] | None = None) -> int:
         file=sys.stderr,
     )
 
-    dense, sparse, reranker = BGEM3Dense(), BM25Sparse(), BGEReranker()
     client = QdrantClient(url=args.qdrant_url)
+    try:
+        n_relevant = count_relevant(gold, client, args.collection)
+    except ValueError as e:
+        print(f"Cannot evaluate: {e}", file=sys.stderr)
+        return 1
+
+    dense, sparse, reranker = BGEM3Dense(), BM25Sparse(), BGEReranker()
     arms = evaluate(
-        gold, client, args.collection, dense, sparse, reranker, k=args.k, candidates=args.candidates
+        gold,
+        n_relevant,
+        client,
+        args.collection,
+        dense,
+        sparse,
+        reranker,
+        k=args.k,
+        candidates=args.candidates,
     )
 
     print(f"\n{'arm':<14} {'Recall@' + str(args.k):>10} {'MRR':>8} {'nDCG@' + str(args.k):>9}")

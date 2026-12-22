@@ -2,6 +2,9 @@
 
 A result is "relevant" if the retrieved chunk's page(s) overlap the gold
 answer_pages. Page-level (not chunk-level) so labels survive re-chunking.
+The caller passes no pages for a chunk of another document (see run.py).
+
+Recall@k here is a hit rate: 1 if any relevant chunk is in the top k.
 """
 
 from __future__ import annotations
@@ -26,14 +29,16 @@ def reciprocal_rank(retrieved: list[list[int]], gold: set[int]) -> float:
     return 0.0
 
 
-def ndcg_at_k(retrieved: list[list[int]], gold: set[int], k: int) -> float:
-    """Binary-relevance nDCG@k. DCG rewards relevant chunks ranked higher;
-    normalized by the ideal ordering."""
+def ndcg_at_k(retrieved: list[list[int]], gold: set[int], k: int, n_relevant: int) -> float:
+    """Binary-relevance nDCG@k. DCG rewards relevant chunks ranked higher.
+
+    `n_relevant` is the number of relevant chunks in the whole collection. The
+    ideal ranking puts min(n_relevant, k) of them at the top, so a relevant
+    chunk that was not retrieved lowers the score.
+    """
     dcg = 0.0
     for i, r in enumerate(retrieved[:k], start=1):
         if _is_hit(r, gold):
             dcg += 1.0 / math.log2(i + 1)
-    # ideal: as many relevant as we could have, all at the top
-    n_rel = min(sum(1 for r in retrieved[:k] if _is_hit(r, gold)), k)
-    idcg = sum(1.0 / math.log2(i + 1) for i in range(1, n_rel + 1))
+    idcg = sum(1.0 / math.log2(i + 1) for i in range(1, min(n_relevant, k) + 1))
     return dcg / idcg if idcg > 0 else 0.0
