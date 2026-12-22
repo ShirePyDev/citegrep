@@ -1,0 +1,44 @@
+[
+ {
+  "doc_id": "AgentSpec",
+  "arxiv": "2503.18666v3",
+  "pages": 12,
+  "sha256": "b4789f7158d9f6710edd6068f40914e955a8910cc567f7d4849a5cd62009c61d"
+ },
+ {
+  "doc_id": "Goal Misgeneralization",
+  "arxiv": "2105.14111v7",
+  "pages": 16,
+  "sha256": "c156771fa2f9b5fa923765cffba243a98476b784bb59156fa9795960ffb89484"
+ },
+ {
+  "doc_id": "GuardAgent paper",
+  "arxiv": "2406.09187v3",
+  "pages": 27,
+  "sha256": "845a62cfc19be17894280e71e1669fdd3de5715ac8f9f41ef0206db941eb7d38"
+ },
+ {
+  "doc_id": "MI9 Agency intelligency protocol",
+  "arxiv": "2508.03858v1",
+  "pages": 25,
+  "sha256": "40afabe600e53db47f6b211f8b5a16603dc8a8af9e299fccc41ee51326e5726e"
+ },
+ {
+  "doc_id": "NemoGuardrails",
+  "arxiv": "2310.10501v1",
+  "pages": 15,
+  "sha256": "6a3f51197553bf4a65ec2c8499b98b3b8e11a44a1246170e1d5cb05a2ce22740"
+ },
+ {
+  "doc_id": "Prompt Injection attack against LLM",
+  "arxiv": "2306.05499v3",
+  "pages": 18,
+  "sha256": "7671887b19dad8ac4d514a45b4701882575860530615edee560c495623064828"
+ },
+ {
+  "doc_id": "Security of AI agent",
+  "arxiv": "2406.08689v3",
+  "pages": 11,
+  "sha256": "eec899b84fcc8c3739a8627c0071736423efbf2a588645ead239848bfd354c97"
+ }
+]

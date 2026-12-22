@@ -12,7 +12,7 @@ of every metric, so label carefully.
 
 - `doc_id`: the exact filename stem as it appears in Qdrant (e.g. "GuardAgent paper", "AgentSpec").
 - `question`: natural language, how a real user would ask. NOT the paper's exact wording.
-- `answer_pages`: the page(s) that genuinely answer it. 1-3 pages. Use eval/find_page.py to locate them.
+- `answer_pages`: the page(s) that genuinely answer it. Usually 1-3 pages. Include every page that answers the full question on its own. Use eval/find_page.py to locate them.
 - `type`: "keyword" (rare terms/acronyms — BM25 should win) or "semantic" (conceptual — dense should win). Aim ~50/50.
 - `split`: "dev" or "test". Assign later with eval/make_split.py (70/30). Leave blank for now.
 
