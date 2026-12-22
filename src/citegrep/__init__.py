@@ -1,4 +1,4 @@
-"""citegrep: RAG over PDFs with verifiable citations."""
+"""citegrep: PDF retrieval with page-level provenance."""
 
 from importlib.metadata import PackageNotFoundError, version
 

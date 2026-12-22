@@ -16,7 +16,11 @@ Retrieval combines dense embeddings and BM25 with reciprocal rank fusion (RRF), 
 
 The current API provides `/healthz`, `/readyz`, and `/debug/retrieve`. The retrieval endpoint returns ranked chunk snippets and page numbers; it is not an answer-generation endpoint, and this repository does not include a UI that highlights citations in a PDF. The stored bounding boxes provide provenance data for such a feature, but do not themselves render citations.
 
-The evaluation harness and labels are checked in, but the CI workflow runs lint and unit tests—not the corpus retrieval evaluation. Run the evaluation separately against a Qdrant collection containing the indexed evaluation corpus. The current metrics compare page numbers with the gold `answer_pages`; they do not scope relevance checks by `doc_id`, so interpret results as page-level measurements.
+The evaluation harness and labels are checked in, but the CI workflow runs lint and unit tests—not the corpus retrieval evaluation. Run the evaluation separately against a Qdrant collection containing the indexed evaluation corpus. A retrieved chunk counts as relevant when it comes from the gold paper (`doc_id`) and lies on one of its `answer_pages`. Three points matter when reading the scores:
+
+- Labels are pages, not passages. Any chunk on a gold page counts, so the scores slightly overstate quality.
+- Recall@k is a hit rate: 1 if at least one relevant chunk is in the top k.
+- The questions cover 7 papers. The PDF file names must match the `doc_id` values in `eval/gold.jsonl`; the evaluator stops with an error if a paper is not indexed.
 
 ```bash
 uv run python eval/run.py eval/gold.jsonl --split dev
@@ -44,7 +48,9 @@ uv run python -m citegrep.cli.parse path/to/paper.pdf
 uv run python -m citegrep.cli.ingest path/to/paper.pdf
 ```
 
-First use may download and cache the BGE-M3 and BM25 models during ingestion; the cross-encoder reranker is loaded when `/debug/retrieve` is called. The repository does not include a PDF corpus. Ingestion stores chunk text, vectors, and source metadata in Qdrant, not the original PDF files.
+First use may download and cache the BGE-M3 and BM25 models during ingestion; the cross-encoder reranker is loaded when `/debug/retrieve` is called. The repository does not include a PDF corpus. Ingestion stores chunk text, vectors, and source metadata in Qdrant, not the original PDF files. The file name without `.pdf` is the paper's id: ingesting a file with the same name replaces that paper's chunks.
+
+The API and the commands connect to `QDRANT_URL`, `http://localhost:6333` by default. Set it in the environment or in a `.env` file (see `.env.example`).
 
 Check the health probes and inspect retrieval results:
 
@@ -62,7 +68,7 @@ make format    # auto-fix style
 make help      # list all targets
 ```
 
-Design decisions are logged in [docs/DECISIONS.md](docs/DECISIONS.md). Mistakes worth remembering go in [FAILURES.md](FAILURES.md).
+Design decisions are logged in [docs/DECISIONS.md](docs/DECISIONS.md). Mistakes worth remembering go in [FAILURES.md](FAILURES.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -61,3 +61,15 @@ The endpoint returns dense-only, BM25-only, fused-RRF, and reranked lists side b
 ## 015 — Evaluation: page-level gold labels, dev/test split, four-arm ablation (2026-08)
 
 ~100 hand-labeled question->page pairs. Page-level (not chunk-level) labels survive re-chunking during tuning. 70/30 dev/test split: tune only on dev, report final numbers on test (tuning on test is self-deception interviewers check for). Report all four arms (dense-only, BM25-only, RRF, RRF+rerank) on Recall@k/MRR/nDCG so the value of hybrid+rerank is measured, not assumed. Accepted bias: any chunk from a gold page counts as a hit (slight over-count) — the cost of re-chunking-stable labels, noted in README.
+
+## 016 — Relevance is paper and page; nDCG uses the collection (2026-12)
+
+The first evaluator compared page numbers only, so page 4 of any paper matched a gold page 4. Relevance now needs the same `doc_id` too. nDCG took its ideal ranking from the retrieved chunks, which hid misses; it now counts the relevant chunks in the collection. No scores had been recorded with the old version. Cost: one count query per question, and every gold paper must be indexed.
+
+## 017 — The Qdrant address comes from settings only (2026-12)
+
+`/debug/retrieve` used to accept a `qdrant_url` parameter. That let a caller make the server send requests to any address (server-side request forgery). The API now reads `QDRANT_URL` only. The commands keep `--qdrant-url`, because the person who runs them already controls the machine.
+
+## 018 — Re-ingesting a paper replaces its chunks (2026-12)
+
+Extends 012. Content-hash ids make a repeated run safe only while the chunk settings stay the same. After the upsert, points of the same `doc_id` that the run did not write are deleted. Upsert first, so a failure leaves extra chunks and not missing ones. Cost: the file stem is the identity of a paper, so two PDFs with one name in a single run are refused.
