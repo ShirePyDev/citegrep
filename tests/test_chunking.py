@@ -31,8 +31,7 @@ def test_every_word_has_a_box(text_pdf: Path) -> None:
 def test_consecutive_chunks_overlap(text_pdf: Path) -> None:
     doc = parse_pdf(text_pdf)
     chunks = chunk_document(doc, target_tokens=128, overlap_ratio=0.25)
-    if len(chunks) < 2:
-        return  # corpus too small to overlap; nothing to assert
+    assert len(chunks) >= 2
     tail = chunks[0].text.split()[-5:]
     head = chunks[1].text.split()
     assert any(tail == head[i : i + 5] for i in range(max(1, len(head) - 5)))

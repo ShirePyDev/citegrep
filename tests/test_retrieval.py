@@ -1,46 +1,61 @@
-"""Retrieval pipeline logic with fakes — no models, no Qdrant.
+"""Retrieval against the real Qdrant client in in-process mode.
 
-Validates that retrieve() calls hybrid recall then reranks then truncates, and
-that the reranker interface reorders by score. The live hybrid_search against
-Qdrant is validated separately (manually, against Qdrant 1.19.0).
+The embedders are fakes, so no model is loaded. The fusion query, the payload
+round trip, the reranking step and the truncation are the real code.
 """
 
 from __future__ import annotations
 
-from citegrep.retrieval import RetrievedChunk
+import pytest
+
+from citegrep.retrieval import BGEReranker, RetrievedChunk, hybrid_search, retrieve
 
 
-class FakeReranker:
-    def rerank(
-        self, query: str, candidates: list[RetrievedChunk], top_k: int
-    ) -> list[RetrievedChunk]:
-        ranked = sorted(candidates, key=lambda c: len(c.text), reverse=True)
-        return ranked[:top_k]
+class StubCrossEncoder:
+    """Stands in for the model: a passage scores its number of 'relevant' words."""
+
+    def predict(self, pairs):
+        return [float(passage.split().count("relevant")) for _, passage in pairs]
 
 
-def _chunk(cid: str, text: str) -> RetrievedChunk:
-    return RetrievedChunk(chunk_id=cid, doc_id="d", text=text, pages=[1], spans=[], score=0.0)
+@pytest.fixture
+def reranker() -> BGEReranker:
+    r = BGEReranker.__new__(BGEReranker)  # skip __init__, which downloads the model
+    r._model = StubCrossEncoder()
+    return r
 
 
-def test_reranker_reorders_and_truncates() -> None:
-    cands = [_chunk("a", "short"), _chunk("b", "much longer text here"), _chunk("c", "mid text")]
-    out = FakeReranker().rerank("q", cands, top_k=2)
-    assert len(out) == 2
-    assert out[0].chunk_id == "b"  # longest first, per fake scoring
+def test_hybrid_search_finds_the_matching_chunk(qdrant, dense, sparse, add_chunk) -> None:
+    add_chunk("guard", 4, "access control benchmark for agents")
+    add_chunk("maze", 2, "coin reward in the maze environment")
+    out = hybrid_search(qdrant, "chunks", "access control benchmark", dense, sparse)
+    assert out[0].doc_id == "guard"
 
 
-def test_reranker_handles_empty() -> None:
-    assert FakeReranker().rerank("q", [], top_k=5) == []
+def test_hybrid_search_keeps_pages_and_boxes(qdrant, dense, sparse, add_chunk) -> None:
+    add_chunk("guard", 4, "access control")
+    [hit] = hybrid_search(qdrant, "chunks", "access control", dense, sparse)
+    assert hit.pages == [4]
+    assert hit.spans == [{"page": 4, "quads": [[1.0, 2.0, 3.0, 4.0]]}]
 
 
-def test_retrieved_chunk_carries_citation_data() -> None:
-    c = RetrievedChunk(
-        chunk_id="x",
-        doc_id="guardagent",
-        text="t",
-        pages=[4, 5],
-        spans=[{"page": 4, "quads": [[1, 2, 3, 4]]}],
-        score=0.9,
-    )
-    assert c.pages == [4, 5]
-    assert c.spans[0]["page"] == 4  # spans survive for Phase 6 highlighting
+def test_retrieve_reranks_then_truncates(qdrant, dense, sparse, reranker, add_chunk) -> None:
+    add_chunk("a", 1, "query words exactly")
+    add_chunk("b", 2, "query relevant relevant")
+    add_chunk("c", 3, "query relevant other")
+    # Before reranking the exact match wins, so the order below comes from the reranker.
+    assert hybrid_search(qdrant, "chunks", "query words exactly", dense, sparse)[0].doc_id == "a"
+    out = retrieve(qdrant, "chunks", "query words exactly", dense, sparse, reranker, top_k=2)
+    assert [c.doc_id for c in out] == ["b", "c"]
+    assert [c.score for c in out] == [2.0, 1.0]
+
+
+def test_retrieve_on_empty_collection(qdrant, dense, sparse, reranker) -> None:
+    assert retrieve(qdrant, "chunks", "anything", dense, sparse, reranker) == []
+
+
+def test_reranker_keeps_citation_data(reranker) -> None:
+    spans = [{"page": 4, "quads": [[1, 2, 3, 4]]}]
+    chunk = RetrievedChunk("x", "guard", "relevant", pages=[4, 5], spans=spans, score=0.0)
+    [out] = reranker.rerank("q", [chunk], top_k=5)
+    assert (out.doc_id, out.pages, out.spans) == ("guard", [4, 5], spans)
